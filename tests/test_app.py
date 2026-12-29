@@ -245,3 +245,11 @@ def test_unreachable_printer(client, monkeypatch):
 def test_page_shows_printer_model_and_address(client):
     page = client.get("/").get_data(as_text=True)
     assert "Brother QL-820NWB · 127.0.0.1" in page
+
+
+def test_icons_are_served(client):
+    page = client.get("/").get_data(as_text=True)
+    for path, kind in [("/static/icon.svg", "image/svg+xml"), ("/static/icon-180.png", "image/png")]:
+        assert path in page
+        r = client.get(path)
+        assert r.status_code == 200 and r.mimetype == kind
