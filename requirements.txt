@@ -1,0 +1,4 @@
+flask==3.*
+gunicorn>=23
+pillow==13.0.0
+brother_ql-inventree==1.3

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label printer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#f3f4f2; --card:#fff; --ink:#1c1f1d; --mute:#5c635e; --line:#cfd4d0; --accent:#0b5d4a; --bad:#a32018; --tape:#dfe3e0 }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif }
+  main { max-width:1040px; margin:0 auto; padding:16px; display:grid; gap:16px }
+  header { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:baseline; justify-content:space-between }
+  h1 { font-size:1.3rem; margin:0 }
+  #status { color:var(--mute); font-size:.9rem }
+  .bad { color:var(--bad)!important }
+  section, fieldset { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin:0; min-width:0 }
+  form { display:grid; gap:12px; min-width:0 }
+  legend { font-weight:600; padding:0 6px }
+  label { display:block }
+  .cap { font-size:.88rem; color:var(--mute); margin-bottom:3px; display:block }
+  textarea, select, input[type=number] { width:100%; font:inherit; color:inherit; background:#fff; border:1px solid #8c948f; border-radius:7px; padding:9px; min-height:44px }
+  textarea { resize:vertical }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:10px; margin-top:10px; align-items:end }
+  .check { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer }
+  .check input { width:20px; height:20px; accent-color:var(--accent) }
+  :focus-visible { outline:3px solid #58a893; outline-offset:1px }
+  button { font:inherit; font-weight:600; width:100%; min-height:50px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer }
+  .minor { background:#fff; color:var(--bad); border:1px solid #8c948f; min-height:44px; margin:10px 0 6px }
+  button:disabled { opacity:.5; cursor:default }
+  #stage { background:var(--tape); border-radius:8px; padding:16px; display:flex; justify-content:center; align-items:center; min-height:150px }
+  #tape { background:#fff; box-shadow:0 1px 4px #0004; position:relative; max-width:100% }
+  #tape img { position:absolute; display:block }
+  #size, #warn, #result { margin:8px 0 0; font-size:.92rem }
+  #size { color:var(--mute) }
+  #result { min-height:1.4em }
+  .print { display:grid; grid-template-columns:100px 1fr; gap:10px; align-items:end; margin-top:12px }
+  [hidden] { display:none!important }
+  @media (min-width:800px) { .cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start } .side { position:sticky; top:16px } }
+  @media (max-width:799px) { .cols { display:grid; gap:16px } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Label printer</h1><div id="status" role="status">Checking printer…</div></header>
+  <div class="cols">
+    <form id="form" autocomplete="off">
+      {% macro area(key, title, placeholder) %}
+      <fieldset id="{{ key }}">
+        <legend>{{ title }}</legend>
+        <textarea data-k="text" rows="3" maxlength="2000" aria-label="{{ title }}" placeholder="{{ placeholder }}"></textarea>
+        <div class="row">
+          <label><span class="cap">Font size</span>
+            <select data-k="mode"><option value="auto">Auto</option><option value="fixed">Fixed</option></select></label>
+          <label hidden><span class="cap">Points</span>
+            <input data-k="size" type="number" inputmode="decimal" min="{{ min_pt }}" max="{{ max_pt }}" value="24"></label>
+          <label><span class="cap">Alignment</span>
+            <select data-k="align"><option value="left">Left</option><option value="center" selected>Centre</option><option value="right">Right</option></select></label>
+          <label class="check"><input data-k="bold" type="checkbox"> Bold</label>
+          <label class="check"><input data-k="red" type="checkbox"> All red</label>
+        </div>
+        <div data-k="redTools" hidden>
+          <button data-k="redPart" type="button" class="minor">Make selected text red / black</button>
+          <p data-k="hint" class="cap" role="status">Select some words above, then tap the button. Red parts are marked [[like this]]; the brackets don't print.</p>
+        </div>
+      </fieldset>
+      {% endmacro %}
+      {{ area("first", "Text", "Type your label / 輸入文字") }}
+      <label class="check"><input id="useSecond" type="checkbox"> Add a second text area</label>
+      <div id="secondWrap" hidden>
+        {{ area("second", "Second text", "") }}
+        <label class="check"><input id="divider" type="checkbox" checked> Divider line between the two</label>
+      </div>
+      <fieldset>
+        <legend>Label</legend>
+        <label><span class="cap">Size</span>
+          <select id="label">
+            {% for l in labels %}<option value="{{ l.id }}" {% if l.id == default %}selected{% endif %}>{{ l.name }}</option>{% endfor %}
+          </select></label>
+        <div class="row">
+          <label><span class="cap">Text direction</span>
+            <select id="along"><option value="">Across the tape</option><option value="1">Along the tape</option></select></label>
+          <label id="lengthWrap"><span class="cap">Length in mm (blank = auto)</span>
+            <input id="length" type="number" inputmode="numeric" min="{{ min_len }}" max="{{ max_len }}" placeholder="Auto"></label>
+        </div>
+        <label class="check"><input id="border" type="checkbox"> Rounded border</label>
+      </fieldset>
+    </form>
+    <section class="side" aria-label="Preview and print">
+      <div id="stage"><div id="tape"><img id="img" alt="Label preview"></div></div>
+      <p id="size"></p>
+      <p id="warn" class="bad" role="status"></p>
+      <div class="print">
+        <label><span class="cap">Copies</span>
+          <input id="copies" type="number" inputmode="numeric" min="1" max="{{ max_copies }}" value="1"></label>
+        <button id="print" type="button" disabled>Print</button>
+      </div>
+      <p id="result" role="status"></p>
+    </section>
+  </div>
+</main>
+<script>
+const LABELS = Object.fromEntries({{ labels|tojson }}.map(l => [l.id, l]));
+const $ = id => document.getElementById(id);
+let version = 0, ready = false, busy = false, timer, last = null;
+
+function area(id) {
+  const get = k => $(id).querySelector(`[data-k=${k}]`);
+  const fixed = get('mode').value === 'fixed';
+  get('size').parentElement.hidden = !fixed;
+  const canRed = LABELS[$('label').value].red;
+  get('red').parentElement.hidden = !canRed;
+  get('redTools').hidden = !canRed || get('red').checked;
+  return { text: get('text').value, size: fixed ? get('size').value || 0 : 'auto', align: get('align').value, bold: get('bold').checked, red: canRed && get('red').checked };
+}
+function spec() {
+  const two = $('useSecond').checked, continuous = LABELS[$('label').value].kind === 'continuous';
+  $('secondWrap').hidden = !two;
+  $('lengthWrap').hidden = !continuous;
+  const first = area('first'), second = area('second');
+  return { label: $('label').value, first, second: two ? second : null, divider: two && $('divider').checked,
+    border: $('border').checked, along: !!$('along').value, length: continuous ? $('length').value : '' };
+}
+// Turn the selected characters red, or back to black if they all are already.
+function toggleRed(id) {
+  const box = $(id).querySelector('[data-k=text]'), hint = $(id).querySelector('[data-k=hint]');
+  let chars = [], red = false, i = 0;
+  const v = box.value, from = box.selectionStart, to = box.selectionEnd;
+  while (i < v.length) {
+    if (!red && v.startsWith('[[', i) && v.indexOf(']]', i + 2) >= 0) { red = true; i += 2; }
+    else if (red && v.startsWith(']]', i)) { red = false; i += 2; }
+    else { chars.push({ c: v[i], red, sel: i >= from && i < to }); i++; }
+  }
+  const sel = chars.filter(x => x.sel && x.c.trim());
+  if (!sel.length) { hint.classList.add('bad'); return; }
+  hint.classList.remove('bad');
+  const make = !sel.every(x => x.red);
+  chars.forEach(x => { if (x.sel) x.red = make; });
+  let out = '', on = false, a = -1, b = 0;
+  for (const x of chars) {
+    if (x.red !== on) { out += x.red ? '[[' : ']]'; on = x.red; }
+    if (x.sel && a < 0) a = out.length;
+    out += x.c;
+    if (x.sel) b = out.length;
+  }
+  box.value = out + (on ? ']]' : '');
+  box.focus(); box.setSelectionRange(a, b);
+  changed();
+}
+for (const id of ['first', 'second']) $(id).querySelector('[data-k=redPart]').addEventListener('click', () => toggleRed(id));
+
+async function api(url, body) {
+  const r = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Server error (${r.status})`);
+  return data;
+}
+function setReady(v) { ready = v; $('print').disabled = !ready || busy; }
+
+function draw() {
+  if (!last) return;
+  const p = last, W = p.width + p.margin_x, H = p.height + p.margin_y;
+  const room = $('stage').clientWidth - 32;
+  const scale = Math.min(room / W, 420 / H, 0.6);
+  Object.assign($('tape').style, { width: W * scale + 'px', height: H * scale + 'px', borderRadius: LABELS[$('label').value].kind === 'round' ? '50%' : '3px' });
+  Object.assign($('img').style, { width: p.width * scale + 'px', height: p.height * scale + 'px', left: p.margin_x / 2 * scale + 'px', top: p.margin_y / 2 * scale + 'px' });
+}
+async function refresh() {
+  const mine = ++version;
+  try {
+    const p = await api('/api/preview', spec());
+    if (mine !== version) return;
+    last = p;
+    $('img').src = 'data:image/png;base64,' + p.png;
+    draw();
+    $('size').textContent = `About ${p.width_mm} × ${p.height_mm} mm`;
+    $('warn').textContent = p.warnings.join(' ');
+    setReady(!p.empty);
+  } catch (e) {
+    if (mine !== version) return;
+    $('warn').textContent = e.message;
+    setReady(false);
+  }
+}
+function changed() { setReady(false); version++; spec(); clearTimeout(timer); timer = setTimeout(refresh, 200); }
+
+$('form').addEventListener('input', e => {
+  if (e.target.id === 'label') $('along').value = LABELS[e.target.value].along ? '1' : '';
+  changed();
+});
+$('form').addEventListener('submit', e => e.preventDefault());
+addEventListener('resize', draw);
+
+$('print').addEventListener('click', async () => {
+  busy = true; setReady(ready);
+  $('result').className = ''; $('result').textContent = 'Sending…';
+  try {
+    $('result').textContent = (await api('/api/print', { ...spec(), copies: $('copies').value })).message;
+  } catch (e) {
+    $('result').className = 'bad'; $('result').textContent = e.message;
+  }
+  busy = false; setReady(ready); status();
+});
+
+async function status() {
+  const el = $('status');
+  try {
+    const s = await api('/api/status');
+    el.className = !s.online || s.errors.length ? 'bad' : '';
+    el.textContent = !s.online ? 'Printer not responding'
+      : s.errors.length ? 'Printer: ' + s.errors.join(', ')
+      : 'Printer ready · ' + (s.loaded_name ? s.loaded_name + ' loaded' : 'unrecognised roll');
+  } catch { el.className = 'bad'; el.textContent = 'Cannot reach the label server'; }
+}
+$('along').value = LABELS[$('label').value].along ? '1' : '';
+refresh(); status(); setInterval(() => document.hidden || status(), 30000);
+</script>
+</body>
+</html>

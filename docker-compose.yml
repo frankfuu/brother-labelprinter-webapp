@@ -1,0 +1,15 @@
+services:
+  label-printer:
+    build:
+      context: .
+      target: final
+    image: label-printer
+    restart: unless-stopped
+    ports:
+      - "8013:8000"          # open http://<this computer's IP>:8013
+    environment:
+      PRINTER_IP: "192.168.33.3"
+      # Label size selected when the page opens. Common values:
+      #   62red = 62mm black/red roll (DK-22251)    62 = 62mm black-only roll
+      #   38 = 38mm roll    29 = 29mm roll    29x90, 62x29, 62x100 = die-cut
+      DEFAULT_LABEL: "62red"
