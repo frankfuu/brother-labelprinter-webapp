@@ -8,6 +8,15 @@ Then open `http://<this computer's IP>:8013`.
 
 Set `PRINTER_IP` and `DEFAULT_LABEL` in `docker-compose.yml`, then run the command again.
 
+## Install as an app
+
+Needs HTTPS (or `localhost`), so put it behind a reverse proxy with a certificate.
+
+- **iPhone/iPad:** open it in Safari, then Share > Add to Home Screen.
+- **Android, Chromebook, PC:** open it in Chrome or Edge and choose Install.
+
+It still needs the home network. Away from it, the app shows a message instead.
+
 ## Good to know
 
 - **Sent, not printed.** The printer doesn't confirm prints over the network. The app reads its status over

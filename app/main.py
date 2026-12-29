@@ -93,6 +93,17 @@ def index():
     )
 
 
+@app.get("/manifest.webmanifest")
+def manifest():
+    return app.send_static_file("manifest.webmanifest"), {"Content-Type": "application/manifest+json"}
+
+
+@app.get("/sw.js")
+def service_worker():
+    # Served from the root because a service worker only controls pages under its own path.
+    return app.send_static_file("sw.js"), {"Content-Type": "text/javascript", "Cache-Control": "no-cache"}
+
+
 @app.get("/healthz")
 def healthz():
     return "ok"

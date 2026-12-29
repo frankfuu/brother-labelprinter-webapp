@@ -6,6 +6,11 @@
 <title>Label printer</title>
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#f3f4f2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Labels">
 <style>
   :root { --bg:#f3f4f2; --card:#fff; --ink:#1c1f1d; --mute:#5c635e; --line:#cfd4d0; --accent:#0b5d4a; --bad:#a32018; --tape:#dfe3e0 }
   * { box-sizing:border-box }
@@ -215,6 +220,9 @@ async function status() {
 }
 $('along').value = LABELS[$('label').value].along ? '1' : '';
 refresh(); status(); setInterval(() => document.hidden || status(), 30000);
+// An installed app can sit in the background for days, so check again when it is reopened.
+document.addEventListener('visibilitychange', () => document.hidden || status());
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(console.warn);
 </script>
 </body>
 </html>

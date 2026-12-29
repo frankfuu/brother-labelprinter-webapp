@@ -253,3 +253,19 @@ def test_icons_are_served(client):
         assert path in page
         r = client.get(path)
         assert r.status_code == 200 and r.mimetype == kind
+
+
+def test_pwa_files(client):
+    page = client.get("/").get_data(as_text=True)
+    assert "/manifest.webmanifest" in page and "/sw.js" in page
+    r = client.get("/manifest.webmanifest")
+    assert r.mimetype == "application/manifest+json"
+    data = r.get_json()
+    assert data["display"] == "standalone" and data["start_url"] == "/"
+    for icon in data["icons"]:
+        image = Image.open(io.BytesIO(client.get(icon["src"]).data))
+        assert icon["sizes"] == "{}x{}".format(*image.size)
+    r = client.get("/sw.js")
+    assert r.mimetype == "text/javascript" and "no-cache" in r.headers["Cache-Control"]
+    assert "/static/offline.html" in r.get_data(as_text=True)
+    assert client.get("/static/offline.html").status_code == 200
