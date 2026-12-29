@@ -8,7 +8,7 @@ import time
 from flask import Flask, jsonify, render_template, request
 
 from . import printer
-from .labels import KINDS, LABELS, display_name, is_continuous, is_red
+from .labels import KINDS, LABELS, MODEL, display_name, is_continuous, is_red
 from .render import DPI, MAX_LENGTH_MM, MAX_PT, MIN_LENGTH_MM, MIN_PT, Area, Spec, parse_marks, render
 
 PRINTER_IP = os.environ.get("PRINTER_IP", "").strip()
@@ -88,7 +88,7 @@ def index():
         for l in LABELS.values()
     ]
     return render_template(
-        "index.html", labels=labels, default=DEFAULT_LABEL, max_copies=MAX_COPIES,
+        "index.html", model=MODEL, printer_ip=PRINTER_IP, labels=labels, default=DEFAULT_LABEL, max_copies=MAX_COPIES,
         min_pt=MIN_PT, max_pt=MAX_PT, min_len=MIN_LENGTH_MM, max_len=MAX_LENGTH_MM,
     )
 
