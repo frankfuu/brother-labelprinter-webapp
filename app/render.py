@@ -1,15 +1,13 @@
 """Draws a label. The preview and the print job both use the image returned by render()."""
 import re
 from dataclasses import dataclass, field
-from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
+from .fonts import get_font, unsupported
 from .labels import is_continuous, is_red, is_round
 
 DPI = 300
-FONT_DIR = "/usr/share/fonts/opentype/noto/"
-TC_INDEX = 3  # face order in the .ttc files: JP, KR, SC, TC, HK
 
 MIN_LENGTH = 150  # dots; the printer's minimum
 MAX_LENGTH_MM = 300  # stops a typing mistake from using up a roll
@@ -25,7 +23,8 @@ LINE_WIDTH = 5
 
 _OPEN = "「『（《〈【〔“‘"
 _CLOSE = "，。、！？：；」』）》〉】〕”’…"
-_CJK = "\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff"
+# Characters that a line may break next to: icons and emoji, then Chinese.
+_CJK = "\u2600-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff"
 _TOKENS = re.compile(rf"[{_OPEN}]*[{_CJK}][{_CLOSE}]*|\s+|[^\s{_CJK}]+")
 
 
@@ -62,12 +61,6 @@ class Result:
     image: Image.Image  # reading orientation, only pure black, white and red dots; mode "L", or "RGB" if there is red
     warnings: list = field(default_factory=list)
     empty: bool = False
-
-
-@lru_cache(maxsize=256)
-def get_font(size, bold):
-    name = "NotoSansCJK-Bold.ttc" if bold else "NotoSansCJK-Regular.ttc"
-    return ImageFont.truetype(FONT_DIR + name, size, index=TC_INDEX)
 
 
 def wrap(text, font, width):
@@ -218,6 +211,10 @@ def render(spec):
     if text_w > box_w or text_h > box_h:
         warnings.append("The text doesn't fit and will be cut off. Use a smaller or auto font size.")
 
+    missing = unsupported("".join(a.text for a in areas))
+    if missing:
+        warnings.append(f"Can't print these characters: {' '.join(missing)}")
+
     if W is None:
         W = min(max_length, max(MIN_LENGTH, int(text_w) + 1 + 2 * pad))
     if H is None:
@@ -241,8 +238,7 @@ def render(spec):
             x = pad + spare * {"left": 0, "center": 0.5, "right": 1}[area.align]
             runs = colour_runs(line, flags) if mixed else [(0, len(line), area.red and is_red(label))]
             for start, end, red in runs:
-                at = (round(x + font.getlength(line[:start])), round(y + size * BASELINE))
-                (red_draw if red else draw).text(at, line[start:end], font=font, fill=0, anchor="ls")
+                font.draw(red_draw if red else draw, x + font.getlength(line[:start]), y + size * BASELINE, line[start:end])
             y += size * LINE_HEIGHT
 
     if spec.border:

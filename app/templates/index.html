@@ -33,6 +33,11 @@
   :focus-visible { outline:3px solid #58a893; outline-offset:1px }
   button { font:inherit; font-weight:600; width:100%; min-height:50px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer }
   .minor { background:#fff; color:var(--bad); border:1px solid #8c948f; min-height:44px; margin:10px 0 6px }
+  .icons { margin-top:10px }
+  .icons summary { cursor:pointer; min-height:44px; padding:9px 0; font-weight:600; color:var(--accent) }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(46px,1fr)); gap:6px; max-height:270px; overflow:auto; padding:3px }
+  .icon { background:#fff; border:1px solid var(--line); min-height:46px; padding:6px; display:grid; place-items:center }
+  .icon img { width:28px; height:28px; object-fit:contain }
   button:disabled { opacity:.5; cursor:default }
   #stage { background:var(--tape); border-radius:8px; padding:16px; display:flex; justify-content:center; align-items:center; min-height:150px }
   #tape { background:#fff; box-shadow:0 1px 4px #0004; position:relative; max-width:100% }
@@ -65,6 +70,13 @@
           <label class="check"><input data-k="bold" type="checkbox"> Bold</label>
           <label class="check"><input data-k="red" type="checkbox"> All red</label>
         </div>
+        <details class="icons">
+          <summary>Add an icon</summary>
+          <div class="grid">
+            {% for i in icons %}<button type="button" class="icon" data-char="{{ i.char }}" title="{{ i.name }}" aria-label="{{ i.name }}"><img src="{{ i.src }}" alt=""></button>
+            {% endfor %}
+          </div>
+        </details>
         <div data-k="redTools" hidden>
           <button data-k="redPart" type="button" class="minor">Make selected text red / black</button>
           <p data-k="hint" class="cap" role="status">Select some words above, then tap the button. Red parts are marked [[like this]]; the brackets don't print.</p>
@@ -153,6 +165,15 @@ function toggleRed(id) {
   box.focus(); box.setSelectionRange(a, b);
   changed();
 }
+function insertIcon(id, char) {
+  const box = $(id).querySelector('[data-k=text]');
+  box.setRangeText(char, box.selectionStart, box.selectionEnd, 'end');  // no focus(): it would open the phone keyboard
+  changed();
+}
+for (const id of ['first', 'second']) $(id).querySelector('.grid').addEventListener('click', e => {
+  const button = e.target.closest('.icon');
+  if (button) insertIcon(id, button.dataset.char);
+});
 for (const id of ['first', 'second']) $(id).querySelector('[data-k=redPart]').addEventListener('click', () => toggleRed(id));
 
 async function api(url, body) {

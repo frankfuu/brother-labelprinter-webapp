@@ -1,7 +1,8 @@
 FROM python:3.13-slim AS deps
 # fonts-noto-cjk contains Noto Sans CJK Regular/Bold, including the Traditional Chinese (TC) faces.
+# fonts-symbola supplies the symbols and emoji that Noto CJK lacks, as plain black shapes.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends fonts-noto-cjk \
+ && apt-get install -y --no-install-recommends fonts-noto-cjk fonts-symbola \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv
 COPY requirements.txt .

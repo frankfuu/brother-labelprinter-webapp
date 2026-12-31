@@ -5,9 +5,11 @@ import os
 import re
 import time
 
+from PIL import Image, ImageDraw
 from flask import Flask, jsonify, render_template, request
 
 from . import printer
+from .fonts import ICONS, clean, get_font
 from .labels import KINDS, LABELS, MODEL, display_name, is_continuous, is_red
 from .render import DPI, MAX_LENGTH_MM, MAX_PT, MIN_LENGTH_MM, MIN_PT, Area, Spec, parse_marks, render
 
@@ -24,6 +26,24 @@ if DEFAULT_LABEL not in LABELS:
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 app.logger.setLevel(logging.INFO)
+
+
+def icon_image(char):
+    """The icon as it will print, as a data URI for the picker."""
+    size = 96
+    font = get_font(size, False)
+    image = Image.new("L", (size * 2, size * 2), 0)
+    mask = Image.new("L", image.size, 255)
+    font.draw(ImageDraw.Draw(mask), size / 2, size * 1.4, char)
+    mask = mask.point(lambda v: 255 - v)
+    image = Image.merge("LA", (image, mask)).crop(mask.getbbox())
+    image.thumbnail((56, 56))
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
+ICON_BUTTONS = [{"char": char, "name": name, "src": icon_image(char)} for char, name in ICONS.items()]
 
 
 class BadRequest(Exception):
@@ -50,7 +70,7 @@ def parse_area(data):
         raise BadRequest("Invalid text area.")
     text = str(data.get("text") or "").replace("\r\n", "\n").replace("\t", "    ")
     text = re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", "", text).strip("\n")
-    text, red_chars = parse_marks(text)
+    text, red_chars = parse_marks(clean(text))
     if len(text) > MAX_TEXT:
         raise BadRequest(f"Text is limited to {MAX_TEXT} characters.")
     align = data.get("align", "center")
@@ -88,7 +108,7 @@ def index():
         for l in LABELS.values()
     ]
     return render_template(
-        "index.html", model=MODEL, printer_ip=PRINTER_IP, labels=labels, default=DEFAULT_LABEL, max_copies=MAX_COPIES,
+        "index.html", icons=ICON_BUTTONS, model=MODEL, printer_ip=PRINTER_IP, labels=labels, default=DEFAULT_LABEL, max_copies=MAX_COPIES,
         min_pt=MIN_PT, max_pt=MAX_PT, min_len=MIN_LENGTH_MM, max_len=MAX_LENGTH_MM,
     )
 

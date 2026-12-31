@@ -10,8 +10,9 @@ import pytest
 from PIL import Image, ImageChops
 
 from app import main, printer
+from app.fonts import ICONS, clean, get_font, unsupported, uses_symbola
 from app.labels import LABELS, is_red
-from app.render import Area, Spec, colour_runs, get_font, parse_marks, render
+from app.render import Area, Spec, colour_runs, parse_marks, render
 
 STATUS = bytes.fromhex("8020423441300400" "00003e0a00002300" "0000000000000000" "0081000000000000")
 
@@ -58,8 +59,8 @@ def client():
 
 
 def test_font_is_traditional_chinese():
-    assert get_font(40, False).getname() == ("Noto Sans CJK TC", "Regular")
-    assert get_font(40, True).getname() == ("Noto Sans CJK TC", "Bold")
+    assert get_font(40, False).text.getname() == ("Noto Sans CJK TC", "Regular")
+    assert get_font(40, True).text.getname() == ("Noto Sans CJK TC", "Bold")
 
 
 @pytest.mark.parametrize("along", [False, True])
@@ -90,7 +91,7 @@ def test_preview_matches_print(client, name, along):
 @pytest.mark.parametrize("first,second", [(True, False), (False, True), (True, True), (False, False)])
 def test_red_preview_matches_print(client, along, first, second):
     body = {"label": "62red", "along": along, "border": True, "divider": True,
-            "first": {"text": "注意 Hot", "red": first}, "second": {"text": "小心 [[燙手]] care", "red": second}}
+            "first": {"text": "⛔注意 Hot🔥", "red": first}, "second": {"text": "小心 [[燙手]] care", "red": second}}
     r = client.post("/api/preview", json=body).get_json()
     preview = Image.open(io.BytesIO(base64.b64decode(r["png"]))).convert("RGB")
     assert {c for _, c in preview.getcolors()} == {(0, 0, 0), (255, 255, 255), (255, 0, 0)}
@@ -269,3 +270,32 @@ def test_pwa_files(client):
     assert r.mimetype == "text/javascript" and "no-cache" in r.headers["Cache-Control"]
     assert "/static/offline.html" in r.get_data(as_text=True)
     assert client.get("/static/offline.html").status_code == 200
+
+
+def test_every_picker_icon_can_print(client):
+    page = client.get("/").get_data(as_text=True)
+    assert not unsupported("".join(ICONS))
+    for char in ICONS:
+        assert f'data-char="{char}"' in page
+        assert len(render(Spec(LABELS["62red"], [Area(char)])).image.getcolors()) == 2
+
+
+def test_ordinary_text_stays_in_noto():
+    assert not any(uses_symbola(c) for c in "Hello 123 繁體中文，。「」 ①℃")
+    assert uses_symbola("⛔")
+
+
+def test_phone_emoji_modifiers_are_removed():
+    assert clean("⚠\ufe0f 👍\U0001f3fd") == "⚠ 👍"
+    area = main.parse_area({"text": "⚠\ufe0f[[❤\ufe0f]]"})
+    assert area.text == "⚠❤" and area.red_chars == [False, True]
+
+
+def test_unsupported_characters_warn():
+    result = render(Spec(LABELS["62red"], [Area("a🧊b")]))
+    assert result.warnings == ["Can't print these characters: 🧊"]
+
+
+def test_icons_wrap_and_fit():
+    result = render(Spec(LABELS["62red"], [Area("⛔🔥❄" * 20, 40)]))
+    assert not result.warnings
